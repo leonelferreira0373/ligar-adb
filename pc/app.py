@@ -77,6 +77,8 @@ class App(tk.Tk):
         ttk.Button(baixo, text="Preparar o telemóvel (instalar a app e autorizar o toque)", command=self.preparar).pack(side="left")
         self.auto = tk.BooleanVar(value=True)
         ttk.Checkbutton(baixo, text="Religar sozinho", variable=self.auto).pack(side="left", padx=16)
+        self.acordado = tk.BooleanVar(value=True)
+        ttk.Checkbutton(baixo, text="Ecrã sempre ligado com o ADB", variable=self.acordado).pack(side="left", padx=(0, 16))
         self.arranque = tk.BooleanVar(value=os.path.exists(ARRANQUE))
         ttk.Checkbutton(baixo, text="Arrancar com o Windows", variable=self.arranque, command=self.mudar_arranque).pack(side="left")
         self.aviso = tk.Label(self, text="", font=("Segoe UI", 10), bg=FUNDO, fg=TINTA, anchor="w", wraplength=840, justify="left")
@@ -85,6 +87,7 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.sair)
         threading.Thread(target=self.esperar_par, daemon=True).start()
         threading.Thread(target=self.vigiar, daemon=True).start()
+        threading.Thread(target=self.manter_acordado, daemon=True).start()
         self.atualizar_lista()
         # a janela mede-se pelo conteúdo (com a escala do Windows a 125 % ou 150 % nada fica cortado)
         self.update_idletasks()
@@ -184,6 +187,12 @@ class App(tk.Tk):
                     serie = nucleo.ligar(self.adb, ip)
                     if serie:
                         self.avisar(f"Religado sozinho: {serie}")
+
+    def manter_acordado(self):
+        """A cada 2 s, enquanto houver telemóveis ligados ao ADB: ecrã sempre ligado; se se apagar, acende-o logo."""
+        while not self.parar.wait(2):
+            if self.acordado.get():
+                nucleo.manter_acordado(self.adb)
 
     def mudar_arranque(self):
         if self.arranque.get():

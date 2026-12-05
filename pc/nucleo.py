@@ -112,6 +112,26 @@ class Adb:
 
 
 # ------------------------------------------------------------ rede e portas ------------------------------------------------------------
+def manter_acordado(adb: Adb) -> list[str]:
+    """Os telemóveis ligados ao ADB ficam com o ecrã sempre ligado: «ficar ativo» ligado para qualquer carregador
+    (stay_on_while_plugged_in = 15) e, se o ecrã se apagar (botão de ligar, ou sem carregador ao fim do tempo de ecrã),
+    acende-o logo. Devolve as séries que foi preciso acordar."""
+    acordados = []
+    for a in adb.aparelhos():
+        s = a["serie"]
+        if a["estado"] != "device" or s.startswith("emulator-"):
+            continue
+        out = adb.correr("-s", s, "shell", "settings get global stay_on_while_plugged_in; dumpsys power | grep mWakefulness=", tempo=8)
+        if out.startswith("erro") or "error" in out.lower():
+            continue
+        if out.split()[:1] != ["15"]:
+            adb.correr("-s", s, "shell", "settings put global stay_on_while_plugged_in 15", tempo=8)
+        if "mWakefulness=" in out and "mWakefulness=Awake" not in out:
+            adb.correr("-s", s, "shell", "input keyevent KEYCODE_WAKEUP", tempo=8)
+            acordados.append(s)
+    return acordados
+
+
 def ip_do_pc() -> str:
     """O IP do PC na rede local (a interface por onde sai o tráfego)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
