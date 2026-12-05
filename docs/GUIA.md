@@ -93,6 +93,7 @@ Depois de ligado, use o ADB como sempre: `adb devices`, `adb shell`, Android Stu
 | **Dia a dia: ligar** | O QR do PC (para a app do telemóvel ou a câmara), o leitor do QR do telemóvel pela webcam e «Ligar pelo IP…». |
 | **Preparar o telemóvel** | Instala a app Android e dá-lhe a autorização para ligar a depuração sozinha. |
 | **Religar sozinho** | A cada 30 segundos, volta a ligar os telemóveis que já estiveram ligados (a porta muda sempre que a depuração liga; a app encontra-a). |
+| **Com o ADB: ecrã sempre ligado, sem bloqueio, sem som** | Marcada de origem. Enquanto o telemóvel estiver ligado ao ADB (cabo ou sem fios): o ecrã nunca se apaga (se carregar no botão ligar, volta a acender logo), o telemóvel não bloqueia e fica em silêncio total («Não incomodar»: nem toques, nem multimédia, nem alarmes). Quando o ADB cai, a app fecha ou desmarca a caixa, tudo volta ao que estava. |
 | **Arrancar com o Windows** | Cria/remove o atalho na pasta Arranque: a app abre minimizada ao iniciar sessão. |
 | Linha de baixo | Mensagens: o que a app está a fazer, ou o que falhou e porquê. |
 
@@ -116,6 +117,10 @@ Depois de ligado, use o ADB como sempre: `adb devices`, `adb shell`, Android Stu
   e liga.
 - **Medido** (Unitel SMART 4G II, Android 15): depois de reiniciar o telemóvel, a rede voltou aos 32 s, a app ligou a depuração aos 71 s
   e o PC estava ligado aos 74 s, sem tocar em nada.
+- **Com o ADB ligado** (caixa «ecrã sempre ligado, sem bloqueio, sem som»), o PC deixa uma pequena guarda a correr no telemóvel
+  (`/data/local/tmp/ligaradb.sh`). Ela guarda o tempo de ecrã, o atraso do bloqueio e o modo «Não incomodar» de antes e repõe-nos
+  quando a ligação ADB acaba. Para o botão ligar não bloquear na hora, desligue uma vez **Definições → Segurança → Bloqueio de ecrã (⚙)
+  → «Bloquear com botão ligar/desligar»** (o ADB não pode mudar esta opção).
 - Em telemóveis com cifra (todos os recentes), a app só pode correr depois do **primeiro desbloqueio** a seguir ao reinício: se tiver
   PIN, desbloqueie uma vez.
 
@@ -142,6 +147,8 @@ Depois de ligado, use o ADB como sempre: `adb devices`, `adb shell`, Android Stu
   Esquecer. Ou «Revogar autorizações de depuração USB».
 - A app do PC só ouve na rede local (porta 38180 ou seguinte) e só aceita o pedido de um telemóvel que tenha lido o QR actual
   (chave aleatória, nova a cada abertura).
+- Enquanto o ADB está ligado, o telemóvel **não bloqueia**: quem lhe pegar entra sem padrão. Desligado o ADB, o bloqueio volta
+  (depois do atraso normal, cerca de 5 s, se tiver desligado o bloqueio imediato pelo botão).
 - O código é aberto (MIT): pode ler tudo em [github.com/leonelferreira0373/ligar-adb](https://github.com/leonelferreira0373/ligar-adb).
 
 ## 11. Desinstalar
