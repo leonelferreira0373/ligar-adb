@@ -81,7 +81,7 @@ class App(tk.Tk):
         self.ligado = threading.Event()  # o mesmo que a caixa, mas lido sem o Tk (o fio de fundo não pode tocar no Tk)
         self.ligado.set()
         self.acordado.trace_add("write", lambda *_: self.ligado.set() if self.acordado.get() else self.ligado.clear())
-        ttk.Checkbutton(baixo, text="Ecrã sempre ligado com o ADB", variable=self.acordado).pack(side="left", padx=(0, 16))
+        ttk.Checkbutton(baixo, text="Com o ADB: ecrã sempre ligado, sem bloqueio, sem som", variable=self.acordado).pack(side="left", padx=(0, 16))
         self.arranque = tk.BooleanVar(value=os.path.exists(ARRANQUE))
         ttk.Checkbutton(baixo, text="Arrancar com o Windows", variable=self.arranque, command=self.mudar_arranque).pack(side="left")
         self.aviso = tk.Label(self, text="", font=("Segoe UI", 10), bg=FUNDO, fg=TINTA, anchor="w", wraplength=840, justify="left")
@@ -192,13 +192,14 @@ class App(tk.Tk):
                         self.avisar(f"Religado sozinho: {serie}")
 
     def manter_acordado(self):
-        """A cada 2 s, enquanto houver telemóveis ligados ao ADB: ecrã sempre ligado; se se apagar, acende-o logo."""
+        """A cada 2 s: uma guarda em cada telemóvel ligado ao ADB (ver nucleo.Guardas); desligar a caixa repõe-nos."""
+        guardas = nucleo.Guardas(self.adb)
         while not self.parar.wait(2):
-            if self.ligado.is_set():
-                try:
-                    nucleo.manter_acordado(self.adb)
-                except Exception:
-                    pass  # um erro num ciclo não pode parar o guarda
+            try:
+                guardas.atualizar(self.ligado.is_set())
+            except Exception:
+                pass  # um erro num ciclo não pode parar a guarda
+        guardas.parar_todas()  # a app fechou: o telemóvel volta ao normal
 
     def mudar_arranque(self):
         if self.arranque.get():

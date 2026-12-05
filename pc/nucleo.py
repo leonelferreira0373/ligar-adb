@@ -112,25 +112,77 @@ class Adb:
 
 
 # ------------------------------------------------------------ rede e portas ------------------------------------------------------------
-def manter_acordado(adb: Adb) -> list[str]:
-    """Os telemóveis ligados ao ADB ficam com o ecrã sempre ligado: «ficar ativo» ligado para qualquer carregador
-    (stay_on_while_plugged_in = 15) e, se o ecrã se apagar (botão de ligar, ou sem carregador ao fim do tempo de ecrã),
-    acende-o logo. Devolve as séries que foi preciso acordar."""
-    acordados = []
-    for a in adb.aparelhos():
-        s = a["serie"]
-        if a["estado"] != "device" or s.startswith("emulator-"):
-            continue
-        out = adb.correr("-s", s, "shell", "settings get global stay_on_while_plugged_in; dumpsys power | grep mWakefulness=", tempo=8)
-        if out.startswith("erro") or "error" in out.lower():
-            continue
-        if out.split()[:1] != ["15"]:
-            adb.correr("-s", s, "shell", "settings put global stay_on_while_plugged_in 15", tempo=8)
-        if "mWakefulness=" in out and "mWakefulness=Awake" not in out:
-            adb.correr("-s", s, "shell", "input keyevent KEYCODE_WAKEUP", tempo=8)
-            acordados.append(s)
-    return acordados
+GUARDA_SH = r"""
+# Guarda do Ligar ADB, a correr no telemóvel. Enquanto esta ligação ADB viver: o ecrã nunca se apaga, o telemóvel
+# nunca bloqueia e não há som nenhum. Quando a ligação cai (o stdin fecha-se), repõe tudo como estava.
+trap '' HUP PIPE
+d=/data/local/tmp/ligaradb
+mkdir -p $d
+echo $$ > $d/$$.pid
+# os valores de antes; se já lá estão, uma guarda anterior ainda não os repôs e são esses os verdadeiros
+[ -f $d/orig ] || echo "$(settings get global stay_on_while_plugged_in) $(settings get system screen_off_timeout) $(settings get secure lock_screen_lock_after_timeout) $(settings get global zen_mode)" > $d/orig
+settings put global stay_on_while_plugged_in 15
+settings put system screen_off_timeout 2147483647
+settings put secure lock_screen_lock_after_timeout 86400000
+cmd notification set_dnd none
+input keyevent KEYCODE_WAKEUP
+# o ecrã apagou-se (botão, tempo, o que for)? acende-o logo
+logcat -b events -T 1 -v raw -s screen_toggled:I | while read l; do [ "$l" = 0 ] && input keyevent KEYCODE_WAKEUP; done &
+while read x; do :; done
+pkill -f "screen_toggled:I"
+rm -f $d/$$.pid
+for f in $d/*.pid; do [ -f "$f" ] && kill -0 "$(cat "$f")" 2>/dev/null && exit 0; rm -f "$f"; done
+set -- $(cat $d/orig)
+rep() { if [ "$3" = null ]; then settings delete $1 $2; else settings put $1 $2 $3; fi; }
+rep global stay_on_while_plugged_in "$1"
+rep system screen_off_timeout "$2"
+rep secure lock_screen_lock_after_timeout "$3"
+case "$4" in 1) z=priority;; 2) z=none;; 3) z=alarms;; *) z=off;; esac
+cmd notification set_dnd $z
+rm -f $d/orig
+"""
 
+
+class Guardas:
+    """Uma guarda (GUARDA_SH) por telemóvel ligado ao ADB. O PC mantém-lhe o stdin aberto; quando o ADB cai ou a app
+    fecha, o stdin fecha-se e a guarda repõe o ecrã, o bloqueio e o som do telemóvel."""
+
+    def __init__(self, adb: Adb):
+        self.adb = adb
+        self.vivas: dict[str, subprocess.Popen] = {}
+
+    def atualizar(self, ligado: bool = True) -> None:
+        series = {a["serie"] for a in self.adb.aparelhos() if a["estado"] == "device" and not a["serie"].startswith("emulator-")} if ligado else set()
+        for s, p in list(self.vivas.items()):
+            if p.poll() is not None or s not in series:
+                self.parar(s)
+        for s in series - set(self.vivas):
+            self.arrancar(s)
+
+    def arrancar(self, s: str) -> None:
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False, newline="\n", encoding="utf-8") as f:
+            f.write(GUARDA_SH)
+        try:
+            if "error" in self.adb.correr("-s", s, "push", f.name, "/data/local/tmp/ligaradb.sh", tempo=15).lower():
+                return
+        finally:
+            os.unlink(f.name)
+        self.vivas[s] = subprocess.Popen([self.adb.caminho, "-s", s, "shell", "sh /data/local/tmp/ligaradb.sh"], stdin=subprocess.PIPE,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SEM_JANELA)
+
+    def parar(self, s: str) -> None:
+        p = self.vivas.pop(s, None)
+        if p and p.poll() is None:
+            try:
+                p.stdin.close()  # a guarda repõe tudo e sai sozinha
+                p.wait(10)
+            except Exception:
+                p.kill()
+
+    def parar_todas(self) -> None:
+        for s in list(self.vivas):
+            self.parar(s)
 
 def ip_do_pc() -> str:
     """O IP do PC na rede local (a interface por onde sai o tráfego)."""
