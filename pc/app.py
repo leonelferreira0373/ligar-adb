@@ -78,6 +78,9 @@ class App(tk.Tk):
         self.auto = tk.BooleanVar(value=True)
         ttk.Checkbutton(baixo, text="Religar sozinho", variable=self.auto).pack(side="left", padx=16)
         self.acordado = tk.BooleanVar(value=True)
+        self.ligado = threading.Event()  # o mesmo que a caixa, mas lido sem o Tk (o fio de fundo não pode tocar no Tk)
+        self.ligado.set()
+        self.acordado.trace_add("write", lambda *_: self.ligado.set() if self.acordado.get() else self.ligado.clear())
         ttk.Checkbutton(baixo, text="Ecrã sempre ligado com o ADB", variable=self.acordado).pack(side="left", padx=(0, 16))
         self.arranque = tk.BooleanVar(value=os.path.exists(ARRANQUE))
         ttk.Checkbutton(baixo, text="Arrancar com o Windows", variable=self.arranque, command=self.mudar_arranque).pack(side="left")
@@ -191,8 +194,11 @@ class App(tk.Tk):
     def manter_acordado(self):
         """A cada 2 s, enquanto houver telemóveis ligados ao ADB: ecrã sempre ligado; se se apagar, acende-o logo."""
         while not self.parar.wait(2):
-            if self.acordado.get():
-                nucleo.manter_acordado(self.adb)
+            if self.ligado.is_set():
+                try:
+                    nucleo.manter_acordado(self.adb)
+                except Exception:
+                    pass  # um erro num ciclo não pode parar o guarda
 
     def mudar_arranque(self):
         if self.arranque.get():
